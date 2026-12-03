@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- STEP 9: Student Login -->
+<div id="login" class="login">
+  <form id="loginForm" class="login-card" novalidate>
+    <h1>CampusHub</h1>
+    <p class="muted">Tasks, notes, attendance and timetable in one place.</p>
+    <label>Name <input id="lName" type="text" placeholder="Rahul Sharma" autocomplete="name"></label>
+    <label>Email <input id="lEmail" type="email" placeholder="rahul@college.edu" autocomplete="email"></label>
+    <label>Password <input id="lPass" type="password" placeholder="At least 6 characters" autocomplete="current-password"></label>
+    <p id="lError" class="error" role="alert"></p>
+    <button class="btn" type="submit">Log in</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <!-- STEP 3: Navbar -->
+  <header class="nav">
+    <button id="menuBtn" class="icon-btn menu" aria-label="Menu">☰</button>
+    <a class="brand" href="#dashboard">CampusHub</a>
+    <nav id="navLinks">
+      <button data-page="dashboard" class="active">Dashboard</button>
+      <button data-page="tasks">Tasks</button>
+      <button data-page="notes">Notes</button>
+      <button data-page="attendance">Attendance</button>
+      <button data-page="timetable">Timetable</button>
+      <button data-page="calculator">Calculator</button>
+      <button data-page="profile">Profile</button>
+    </nav>
+    <input id="search" class="search" type="search" placeholder="Search tasks, notes, classes">
+    <button id="themeBtn" class="icon-btn" aria-label="Toggle dark mode">🌙</button>
+  </header>
+
+  <main>
+    <!-- STEP 11: Dashboard -->
+    <section id="dashboard" class="page">
+      <div class="hero">
+        <h2 id="greet">Hello</h2>
+        <p id="today" class="muted"></p>
+      </div>
+      <div class="stats">
+        <div class="stat"><span id="sTasks">0</span><small>Pending tasks</small></div>
+        <div class="stat"><span id="sNotes">0</span><small>Notes</small></div>
+        <div class="stat"><span id="sAtt">0%</span><small>Attendance</small></div>
+        <div class="stat"><span id="sNext" class="small">–</span><small>Next class today</small></div>
+      </div>
+    </section>
+
+    <!-- STEP 6-7: Task Manager -->
+    <section id="tasks" class="page" hidden>
+      <h2>Tasks</h2>
+      <form id="taskForm" class="row">
+        <input id="taskInput" placeholder="What do you need to finish?" required>
+        <input id="taskDate" type="date">
+        <button class="btn">Add task</button>
+      </form>
+      <div class="chips">
+        <button class="chip on" data-f="all">All</button>
+        <button class="chip" data-f="pending">Pending</button>
+        <button class="chip" data-f="done">Done</button>
+      </div>
+      <ul id="taskList" class="list"></ul>
+    </section>
+
+    <!-- STEP 12: Notes (CRUD) -->
+    <section id="notes" class="page" hidden>
+      <h2>Notes</h2>
+      <form id="noteForm" class="stack">
+        <input id="noteTitle" placeholder="Title" required>
+        <textarea id="noteBody" rows="4" placeholder="Write your note"></textarea>
+        <div class="row"><button class="btn" id="noteSave">Save note</button>
+        <button type="button" class="btn ghost" id="noteCancel" hidden>Cancel edit</button></div>
+      </form>
+      <div id="noteList" class="grid"></div>
+    </section>
+
+    <!-- STEP 13: Attendance -->
+    <section id="attendance" class="page" hidden>
+      <h2>Attendance</h2>
+      <form id="subForm" class="row">
+        <input id="subName" placeholder="Add a subject" required>
+        <button class="btn">Add subject</button>
+      </form>
+      <div id="attList" class="grid"></div>
+    </section>
+
+    <!-- STEP 14: Timetable -->
+    <section id="timetable" class="page" hidden>
+      <h2>Timetable</h2>
+      <form id="ttForm" class="row">
+        <select id="ttDay"><option>Mon</option><option>Tue</option><option>Wed</option><option>Thu</option><option>Fri</option><option>Sat</option></select>
+        <input id="ttTime" type="time" required>
+        <input id="ttSub" placeholder="Subject / room" required>
+        <button class="btn">Add class</button>
+      </form>
+      <div id="ttList" class="grid"></div>
+    </section>
+
+    <!-- STEP 5: Calculator -->
+    <section id="calculator" class="page" hidden>
+      <h2>Calculator</h2>
+      <div class="calc">
+        <input id="calcScreen" readonly value="0" aria-label="Result">
+        <div id="calcKeys" class="keys"></div>
+      </div>
+    </section>
+
+    <!-- STEP 10: Student Profile -->
+    <section id="profile" class="page" hidden>
+      <h2>Profile</h2>
+      <form id="profileForm" class="stack narrow">
+        <label>Name <input id="pName"></label>
+        <label>Email <input id="pEmail" type="email"></label>
+        <label>Course <input id="pCourse" placeholder="B.Tech CSE"></label>
+        <label>Year <select id="pYear"><option>1st</option><option>2nd</option><option>3rd</option><option>4th</option></select></label>
+        <div class="row">
+          <button class="btn">Save profile</button>
+          <button type="button" id="notifyBtn" class="btn ghost">Enable browser alerts</button>
+          <button type="button" id="logoutBtn" class="btn ghost">Log out</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- STEP 17: Notifications -->
+<div id="toast" class="toast" role="status"></div>
+<script src="script.js"></script>
+</body>
+</html>
