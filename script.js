@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 // Backend ka address: backend se serve hone par '/api', file se kholne par localhost
-const API =  'http://localhost:3000/api' ;
+const API =  'https://campushub-backend-nqjb.onrender.com/api' ;
 
 async function api(path, method = 'GET', body) {
   let res;
