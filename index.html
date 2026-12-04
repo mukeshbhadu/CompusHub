@@ -15,11 +15,12 @@
   <form id="loginForm" class="login-card" novalidate>
     <h1>CampusHub</h1>
     <p class="muted">Tasks, notes, attendance and timetable in one place.</p>
-    <label>Name <input id="lName" type="text" placeholder="Rahul Sharma" autocomplete="name"></label>
+    <label id="nameWrap" hidden>Name <input id="lName" type="text" placeholder="Rahul Sharma" autocomplete="name"></label>
     <label>Email <input id="lEmail" type="email" placeholder="rahul@college.edu" autocomplete="email"></label>
     <label>Password <input id="lPass" type="password" placeholder="At least 6 characters" autocomplete="current-password"></label>
     <p id="lError" class="error" role="alert"></p>
-    <button class="btn" type="submit">Log in</button>
+    <button class="btn" id="lSubmit" type="submit">Log in</button>
+    <button class="btn ghost" id="lToggle" type="button">New here? Create an account</button>
   </form>
 </div>
 

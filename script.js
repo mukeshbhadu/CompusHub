@@ -1,57 +1,75 @@
-/* ===== Helpers ===== */
+/* CampusHub frontend, connected to the backend API (MongoDB) */
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
-// STEP 8: LocalStorage (data refresh ke baad bhi bacha rahega)
-const store = {
-  get(k, d) { try { const v = JSON.parse(localStorage.getItem('ch_' + k)); return v ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('ch_' + k, JSON.stringify(v)); } catch {} }
-};
+// Backend ka address: backend se serve hone par '/api', file se kholne par localhost
+const API = location.port === '3000' ? '/api' : 'http://localhost:3000/api';
 
-let user     = store.get('user', null);
-let tasks    = store.get('tasks', []);
-let notes    = store.get('notes', []);
-let subjects = store.get('subjects', [{ name: 'Mathematics', p: 0, t: 0 }, { name: 'Physics', p: 0, t: 0 }]);
-let tt       = store.get('tt', []);
-let query = '', taskFilter = 'all', editingNote = null;
+async function api(path, method = 'GET', body) {
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (localStorage.getItem('ch_token') || '') },
+      body: body ? JSON.stringify(body) : undefined
+    });
+  } catch { throw new Error('Cannot reach the server. Is the backend running?'); }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !/^\/(login|register)/.test(path)) { logout(); throw new Error('Session expired. Please log in again.'); }
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+// Har button action ko error se bachane ke liye
+const safe = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message); } };
 
-const uid = () => Date.now() + Math.random().toString(16).slice(2);
+let user = null, tasks = [], notes = [], subjects = [], tt = [];
+let query = '', taskFilter = 'all', editingNote = null, mode = 'login';
 const match = (...f) => f.join(' ').toLowerCase().includes(query);
 
-/* STEP 17: Notifications (toast + browser alert) */
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('show'), 2600);
 }
 function notify(msg) {
   toast(msg);
   if ('Notification' in window && Notification.permission === 'granted') new Notification('CampusHub', { body: msg });
 }
 
-/* ===== STEP 9: Login with form validation ===== */
-$('#loginForm').addEventListener('submit', e => {
+/* ===== Login / Register ===== */
+$('#lToggle').addEventListener('click', () => {
+  mode = mode === 'login' ? 'register' : 'login';
+  $('#nameWrap').hidden = mode === 'login';
+  $('#lSubmit').textContent = mode === 'login' ? 'Log in' : 'Create account';
+  $('#lToggle').textContent = mode === 'login' ? 'New here? Create an account' : 'Already have an account? Log in';
+  $('#lError').textContent = '';
+});
+$('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const name = $('#lName').value.trim(), email = $('#lEmail').value.trim(), pass = $('#lPass').value;
-  const err = $('#lError');
-  if (name.length < 2) return err.textContent = 'Enter your name (at least 2 letters).';
+  const name = $('#lName').value.trim(), email = $('#lEmail').value.trim(), password = $('#lPass').value, err = $('#lError');
+  if (mode === 'register' && name.length < 2) return err.textContent = 'Enter your name (at least 2 letters).';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err.textContent = 'Enter a valid email like name@college.edu.';
-  if (pass.length < 6) return err.textContent = 'Password must be at least 6 characters.';
-  err.textContent = '';
-  user = { name, email, course: '', year: '1st' };
-  store.set('user', user);
-  start();
+  if (password.length < 6) return err.textContent = 'Password must be at least 6 characters.';
+  err.textContent = ''; $('#lSubmit').disabled = true;
+  try {
+    const r = await api(mode === 'login' ? '/login' : '/register', 'POST', mode === 'login' ? { email, password } : { name, email, password });
+    localStorage.setItem('ch_token', r.token);
+    user = r.user; await start();
+  } catch (x) { err.textContent = x.message; }
+  $('#lSubmit').disabled = false;
 });
-$('#logoutBtn').addEventListener('click', () => {
-  localStorage.removeItem('ch_user'); user = null;
+function logout() {
+  localStorage.removeItem('ch_token'); user = null; tasks = notes = subjects = tt = [];
   $('#app').hidden = true; $('#login').hidden = false;
-});
+}
+$('#logoutBtn').addEventListener('click', logout);
 
-function start() {
+async function start() {
+  [tasks, notes, subjects, tt] = await Promise.all([api('/tasks'), api('/notes'), api('/subjects'), api('/timetable')]);
   $('#login').hidden = true; $('#app').hidden = false;
   renderAll(); show(location.hash.slice(1) || 'dashboard');
 }
 
-/* ===== STEP 3: Navigation (pages show/hide) ===== */
+/* ===== Navigation, search, dark mode ===== */
 function show(page) {
   if (!$('#' + page)) page = 'dashboard';
   $$('.page').forEach(p => p.hidden = p.id !== page);
@@ -61,52 +79,43 @@ function show(page) {
 }
 $$('#navLinks button').forEach(b => b.addEventListener('click', () => show(b.dataset.page)));
 $('#menuBtn').addEventListener('click', () => $('#navLinks').classList.toggle('open'));
+$('#search').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); renderTasks(); renderNotes(); renderTT(); });
 
-/* ===== STEP 15: Search ===== */
-$('#search').addEventListener('input', e => {
-  query = e.target.value.trim().toLowerCase();
-  renderTasks(); renderNotes(); renderTT();
-});
-
-/* ===== STEP 16: Dark mode ===== */
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
   $('#themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
-  store.set('theme', t);
+  try { localStorage.setItem('ch_theme', t); } catch {}
 }
-$('#themeBtn').addEventListener('click', () =>
-  setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
-setTheme(store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('#themeBtn').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+setTheme(localStorage.getItem('ch_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 
-/* ===== STEP 6-7: Tasks (array, functions, DOM events) ===== */
-$('#taskForm').addEventListener('submit', e => {
+/* ===== Tasks ===== */
+$('#taskForm').addEventListener('submit', safe(async e => {
   e.preventDefault();
-  const text = $('#taskInput').value.trim();
-  if (!text) return;
-  tasks.unshift({ id: uid(), text, due: $('#taskDate').value, done: false });
-  e.target.reset(); saveTasks(); notify('Task added');
-});
-$$('.chip').forEach(c => c.addEventListener('click', () => {
-  taskFilter = c.dataset.f;
-  $$('.chip').forEach(x => x.classList.toggle('on', x === c));
-  renderTasks();
+  const text = $('#taskInput').value.trim(); if (!text) return;
+  tasks.unshift(await api('/tasks', 'POST', { text, due: $('#taskDate').value }));
+  e.target.reset(); renderTasks(); renderDash(); notify('Task added');
 }));
-$('#taskList').addEventListener('click', e => {
+$$('.chip').forEach(c => c.addEventListener('click', () => {
+  taskFilter = c.dataset.f; $$('.chip').forEach(x => x.classList.toggle('on', x === c)); renderTasks();
+}));
+$('#taskList').addEventListener('click', safe(async e => {
   const id = e.target.closest('li')?.dataset.id; if (!id) return;
   if (e.target.matches('input[type=checkbox]')) {
-    const t = tasks.find(t => t.id === id); t.done = e.target.checked;
-    saveTasks(); if (t.done) toast('Task completed');
+    const t = tasks.find(t => t.id === id);
+    Object.assign(t, await api('/tasks/' + id, 'PUT', { done: e.target.checked }));
+    renderTasks(); renderDash(); if (t.done) toast('Task completed');
   }
-  if (e.target.matches('.x')) { tasks = tasks.filter(t => t.id !== id); saveTasks(); toast('Task deleted'); }
-});
-function saveTasks() { store.set('tasks', tasks); renderTasks(); renderDash(); }
+  if (e.target.matches('.x')) {
+    await api('/tasks/' + id, 'DELETE'); tasks = tasks.filter(t => t.id !== id);
+    renderTasks(); renderDash(); toast('Task deleted');
+  }
+}));
 function renderTasks() {
-  const list = tasks.filter(t =>
-    (taskFilter === 'all' || (taskFilter === 'done') === t.done) && match(t.text));
+  const list = tasks.filter(t => (taskFilter === 'all' || (taskFilter === 'done') === t.done) && match(t.text));
   $('#taskList').innerHTML = list.length ? '' : '<p class="empty">No tasks here. Add one above.</p>';
   list.forEach(t => {
-    const li = document.createElement('li');
-    li.dataset.id = t.id; li.className = t.done ? 'done' : '';
+    const li = document.createElement('li'); li.dataset.id = t.id; li.className = t.done ? 'done' : '';
     li.innerHTML = '<input type="checkbox" aria-label="Done"><span class="t"></span><small></small><button class="x">Delete</button>';
     li.querySelector('input').checked = t.done;
     li.querySelector('.t').textContent = t.text;
@@ -115,31 +124,31 @@ function renderTasks() {
   });
 }
 
-/* ===== STEP 12: Notes (Create, Read, Update, Delete) ===== */
-$('#noteForm').addEventListener('submit', e => {
+/* ===== Notes ===== */
+$('#noteForm').addEventListener('submit', safe(async e => {
   e.preventDefault();
-  const title = $('#noteTitle').value.trim(), body = $('#noteBody').value.trim();
-  if (!title) return;
+  const title = $('#noteTitle').value.trim(), body = $('#noteBody').value.trim(); if (!title) return;
   if (editingNote) {
-    Object.assign(notes.find(n => n.id === editingNote), { title, body }); toast('Note updated');
-  } else { notes.unshift({ id: uid(), title, body }); toast('Note saved'); }
-  resetNoteForm(); store.set('notes', notes); renderNotes(); renderDash();
-});
+    const n = notes.find(n => n.id === editingNote);
+    Object.assign(n, await api('/notes/' + editingNote, 'PUT', { title, body })); toast('Note updated');
+  } else { notes.unshift(await api('/notes', 'POST', { title, body })); toast('Note saved'); }
+  resetNoteForm(); renderNotes(); renderDash();
+}));
 function resetNoteForm() {
-  editingNote = null; $('#noteForm').reset();
-  $('#noteSave').textContent = 'Save note'; $('#noteCancel').hidden = true;
+  editingNote = null; $('#noteForm').reset(); $('#noteSave').textContent = 'Save note'; $('#noteCancel').hidden = true;
 }
 $('#noteCancel').addEventListener('click', resetNoteForm);
-$('#noteList').addEventListener('click', e => {
+$('#noteList').addEventListener('click', safe(async e => {
   const id = e.target.closest('.card')?.dataset.id; if (!id) return;
-  if (e.target.dataset.a === 'del') { notes = notes.filter(n => n.id !== id); store.set('notes', notes); renderNotes(); renderDash(); toast('Note deleted'); }
+  if (e.target.dataset.a === 'del') {
+    await api('/notes/' + id, 'DELETE'); notes = notes.filter(n => n.id !== id); renderNotes(); renderDash(); toast('Note deleted');
+  }
   if (e.target.dataset.a === 'edit') {
     const n = notes.find(n => n.id === id); editingNote = id;
     $('#noteTitle').value = n.title; $('#noteBody').value = n.body;
-    $('#noteSave').textContent = 'Update note'; $('#noteCancel').hidden = false;
-    $('#noteTitle').focus();
+    $('#noteSave').textContent = 'Update note'; $('#noteCancel').hidden = false; $('#noteTitle').focus();
   }
-});
+}));
 function renderNotes() {
   const list = notes.filter(n => match(n.title, n.body));
   $('#noteList').innerHTML = list.length ? '' : '<p class="empty">No notes yet. Write your first one above.</p>';
@@ -151,23 +160,25 @@ function renderNotes() {
   });
 }
 
-/* ===== STEP 13: Attendance (calculations) ===== */
-$('#subForm').addEventListener('submit', e => {
+/* ===== Attendance ===== */
+$('#subForm').addEventListener('submit', safe(async e => {
   e.preventDefault();
   const name = $('#subName').value.trim(); if (!name) return;
-  subjects.push({ name, p: 0, t: 0 }); e.target.reset(); saveSubjects();
-});
-$('#attList').addEventListener('click', e => {
-  const i = e.target.closest('.card')?.dataset.i; const a = e.target.dataset.a; if (i == null || !a) return;
+  subjects.unshift(await api('/subjects', 'POST', { name })); e.target.reset(); renderAtt(); renderDash();
+}));
+$('#attList').addEventListener('click', safe(async e => {
+  const i = e.target.closest('.card')?.dataset.i, a = e.target.dataset.a; if (i == null || !a) return;
   const s = subjects[i];
-  if (a === 'p') { s.p++; s.t++; } else if (a === 'a') { s.t++; } else subjects.splice(i, 1);
-  saveSubjects();
-  if (a === 'a' && s.t && s.p / s.t < .75) notify(s.name + ' attendance is below 75%');
-});
+  if (a === 'd') { await api('/subjects/' + s.id, 'DELETE'); subjects.splice(i, 1); }
+  else {
+    Object.assign(s, await api('/subjects/' + s.id, 'PUT', { p: s.p + (a === 'p' ? 1 : 0), t: s.t + 1 }));
+    if (a === 'a' && s.p / s.t < .75) notify(s.name + ' attendance is below 75%');
+  }
+  renderAtt(); renderDash();
+}));
 const pct = s => s.t ? Math.round(s.p / s.t * 100) : 0;
-function saveSubjects() { store.set('subjects', subjects); renderAtt(); renderDash(); }
 function renderAtt() {
-  $('#attList').innerHTML = '';
+  $('#attList').innerHTML = subjects.length ? '' : '<p class="empty">Add your first subject above.</p>';
   subjects.forEach((s, i) => {
     const low = s.t > 0 && pct(s) < 75;
     const d = document.createElement('div'); d.className = 'card'; d.dataset.i = i;
@@ -175,22 +186,22 @@ function renderAtt() {
       <div class="bar ${low ? 'low' : ''}"><i style="width:${pct(s)}%"></i></div>
       <small class="muted">${s.p} of ${s.t} classes attended</small>
       <div class="row"><button class="btn" data-a="p">Present</button><button class="btn ghost" data-a="a">Absent</button><button class="x" data-a="d">Remove</button></div>`;
-    d.querySelector('h3').textContent = s.name;
-    $('#attList').append(d);
+    d.querySelector('h3').textContent = s.name; $('#attList').append(d);
   });
 }
 
-/* ===== STEP 14: Timetable ===== */
+/* ===== Timetable ===== */
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-$('#ttForm').addEventListener('submit', e => {
+$('#ttForm').addEventListener('submit', safe(async e => {
   e.preventDefault();
-  tt.push({ id: uid(), day: $('#ttDay').value, time: $('#ttTime').value, sub: $('#ttSub').value.trim() });
-  e.target.reset(); store.set('tt', tt); renderTT(); renderDash(); toast('Class added');
-});
-$('#ttList').addEventListener('click', e => {
+  tt.push(await api('/timetable', 'POST', { day: $('#ttDay').value, time: $('#ttTime').value, sub: $('#ttSub').value.trim() }));
+  e.target.reset(); renderTT(); renderDash(); toast('Class added');
+}));
+$('#ttList').addEventListener('click', safe(async e => {
   if (!e.target.matches('.x')) return;
-  tt = tt.filter(c => c.id !== e.target.dataset.id); store.set('tt', tt); renderTT(); renderDash();
-});
+  const id = e.target.dataset.id; await api('/timetable/' + id, 'DELETE');
+  tt = tt.filter(c => c.id !== id); renderTT(); renderDash();
+}));
 function renderTT() {
   $('#ttList').innerHTML = '';
   DAYS.forEach(day => {
@@ -200,14 +211,13 @@ function renderTT() {
     items.forEach(c => {
       const r = document.createElement('div'); r.className = 'row';
       r.innerHTML = '<span style="flex:1"></span><button class="x">Remove</button>';
-      r.firstChild.textContent = c.time + '  ' + c.sub; r.lastChild.dataset.id = c.id;
-      d.append(r);
+      r.firstChild.textContent = c.time + '  ' + c.sub; r.lastChild.dataset.id = c.id; d.append(r);
     });
     $('#ttList').append(d);
   });
 }
 
-/* ===== STEP 5: Calculator (JS logic) ===== */
+/* ===== Calculator ===== */
 const keys = ['C','⌫','%','/','7','8','9','*','4','5','6','-','1','2','3','+','0','.','(','='];
 let expr = '';
 keys.forEach(k => {
@@ -229,20 +239,20 @@ function press(k) {
   $('#calcScreen').value = expr || '0';
 }
 
-/* ===== STEP 10: Profile (object edit) ===== */
-$('#profileForm').addEventListener('submit', e => {
+/* ===== Profile ===== */
+$('#profileForm').addEventListener('submit', safe(async e => {
   e.preventDefault();
-  Object.assign(user, { name: $('#pName').value.trim() || user.name, email: $('#pEmail').value.trim() || user.email,
+  user = await api('/me', 'PUT', { name: $('#pName').value.trim() || user.name, email: $('#pEmail').value.trim() || user.email,
     course: $('#pCourse').value.trim(), year: $('#pYear').value });
-  store.set('user', user); renderDash(); toast('Profile saved');
-});
+  renderDash(); toast('Profile saved');
+}));
 $('#notifyBtn').addEventListener('click', async () => {
   if (!('Notification' in window)) return toast('Alerts not supported in this browser');
   const p = await Notification.requestPermission();
   toast(p === 'granted' ? 'Browser alerts enabled' : 'Alerts blocked in browser settings');
 });
 
-/* ===== STEP 11: Dashboard (dynamic data) ===== */
+/* ===== Dashboard ===== */
 function renderDash() {
   const h = new Date().getHours();
   $('#greet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ', ' + user.name.split(' ')[0];
@@ -257,8 +267,10 @@ function renderDash() {
   $('#pName').value = user.name; $('#pEmail').value = user.email;
   $('#pCourse').value = user.course || ''; $('#pYear').value = user.year || '1st';
 }
-
 function renderAll() { renderDash(); renderTasks(); renderNotes(); renderAtt(); renderTT(); }
 
-/* ===== Start ===== */
-if (user) start();
+/* ===== Start: token ho to seedha andar ===== */
+(async () => {
+  if (!localStorage.getItem('ch_token')) return;
+  try { user = await api('/me'); await start(); } catch { logout(); }
+})();
