@@ -101,3 +101,14 @@ main{max-width:1000px;margin:0 auto;padding:2rem 1.2rem 4rem}
   .hero h2{font-size:2rem}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Admin panel */
+.sub{font-family:'Bricolage Grotesque',sans-serif;font-size:1.3rem;margin:2rem 0 .8rem}
+.adm-search{max-width:340px;margin-bottom:.8rem}
+.table-wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+th,td{text-align:left;padding:.7rem .9rem;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+.badge{display:inline-block;padding:.1rem .6rem;border-radius:99px;font-size:.8rem;font-weight:600;background:var(--bg);border:1px solid var(--line)}
+.badge.admin{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+td .btn{padding:.3rem .7rem;font-size:.85rem;margin-right:.4rem}

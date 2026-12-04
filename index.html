@@ -37,6 +37,7 @@
       <button data-page="timetable">Timetable</button>
       <button data-page="calculator">Calculator</button>
       <button data-page="profile">Profile</button>
+      <button data-page="admin" id="adminNav" hidden>Admin</button>
     </nav>
     <input id="search" class="search" type="search" placeholder="Search tasks, notes, classes">
     <button id="themeBtn" class="icon-btn" aria-label="Toggle dark mode">🌙</button>
@@ -130,6 +131,20 @@
           <button type="button" id="logoutBtn" class="btn ghost">Log out</button>
         </div>
       </form>
+    </section>
+
+        <!-- ADMIN PANEL (sirf admin ko dikhta hai) -->
+    <section id="admin" class="page" hidden>
+      <h2>Admin panel</h2>
+      <div id="adminStats" class="stats"></div>
+      <h3 class="sub">Users</h3>
+      <input id="adminSearch" type="search" placeholder="Search by name or email" class="adm-search">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Tasks</th><th>Notes</th><th>Joined</th><th></th></tr></thead>
+          <tbody id="adminRows"></tbody>
+        </table>
+      </div>
     </section>
   </main>
 </div>

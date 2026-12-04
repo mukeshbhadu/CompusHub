@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
 // Backend ka address: backend se serve hone par '/api', file se kholne par localhost
-const API = location.port === '3000' ? '/api' : 'http://localhost:3000/api';
+const API =  'http://localhost:3000/api' ;
 
 async function api(path, method = 'GET', body) {
   let res;
@@ -59,7 +59,7 @@ $('#loginForm').addEventListener('submit', async e => {
 });
 function logout() {
   localStorage.removeItem('ch_token'); user = null; tasks = notes = subjects = tt = [];
-  $('#app').hidden = true; $('#login').hidden = false;
+  $('#app').hidden = true; $('#login').hidden = false; $('#adminNav').hidden = true;
 }
 $('#logoutBtn').addEventListener('click', logout);
 
@@ -71,11 +71,12 @@ async function start() {
 
 /* ===== Navigation, search, dark mode ===== */
 function show(page) {
-  if (!$('#' + page)) page = 'dashboard';
+  if (!$('#' + page) || (page === 'admin' && user?.role !== 'admin')) page = 'dashboard';
   $$('.page').forEach(p => p.hidden = p.id !== page);
   $$('#navLinks button').forEach(b => b.classList.toggle('active', b.dataset.page === page));
   $('#navLinks').classList.remove('open');
   history.replaceState(null, '', '#' + page);
+  if (page === 'admin') loadAdmin().catch(e => toast(e.message));
 }
 $$('#navLinks button').forEach(b => b.addEventListener('click', () => show(b.dataset.page)));
 $('#menuBtn').addEventListener('click', () => $('#navLinks').classList.toggle('open'));
@@ -265,9 +266,55 @@ function renderDash() {
   const next = tt.filter(c => c.day === day && c.time >= now).sort((a, b) => a.time.localeCompare(b.time))[0];
   $('#sNext').textContent = next ? next.time + ' ' + next.sub : 'None left today';
   $('#pName').value = user.name; $('#pEmail').value = user.email;
+  $('#adminNav').hidden = user.role !== 'admin';
   $('#pCourse').value = user.course || ''; $('#pYear').value = user.year || '1st';
 }
 function renderAll() { renderDash(); renderTasks(); renderNotes(); renderAtt(); renderTT(); }
+
+/* ===== ADMIN PANEL ===== */
+let adminUsers = [], adminQuery = '';
+const STATS = [['users', 'Users'], ['newUsers', 'New this week'], ['admins', 'Admins'], ['tasks', 'Tasks'],
+  ['doneTasks', 'Tasks done'], ['notes', 'Notes'], ['subjects', 'Subjects'], ['classes', 'Classes']];
+
+async function loadAdmin() {
+  const [s, u] = await Promise.all([api('/admin/stats'), api('/admin/users')]);
+  adminUsers = u; $('#adminStats').innerHTML = '';
+  STATS.forEach(([k, label]) => {
+    const d = document.createElement('div'); d.className = 'stat';
+    d.innerHTML = '<span></span><small></small>';
+    d.firstChild.textContent = s[k]; d.lastChild.textContent = label; $('#adminStats').append(d);
+  });
+  renderAdminUsers();
+}
+function renderAdminUsers() {
+  $('#adminRows').innerHTML = '';
+  adminUsers.filter(u => (u.name + ' ' + u.email).toLowerCase().includes(adminQuery)).forEach(u => {
+    const tr = document.createElement('tr'); tr.dataset.id = u.id;
+    const cells = [u.name, u.email, '', u.tasks, u.notes, new Date(u.createdAt).toLocaleDateString(), ''];
+    cells.forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.append(td); });
+    const badge = document.createElement('span'); badge.className = 'badge ' + u.role; badge.textContent = u.role;
+    tr.children[2].append(badge);
+    if (u.id === user.id) tr.children[6].textContent = 'You';
+    else tr.children[6].innerHTML = '<button class="btn ghost" data-a="role"></button><button class="btn ghost" data-a="del">Delete</button>';
+    const rb = tr.querySelector('[data-a=role]'); if (rb) rb.textContent = u.role === 'admin' ? 'Remove admin' : 'Make admin';
+    $('#adminRows').append(tr);
+  });
+}
+$('#adminSearch').addEventListener('input', e => { adminQuery = e.target.value.trim().toLowerCase(); renderAdminUsers(); });
+$('#adminRows').addEventListener('click', safe(async e => {
+  const a = e.target.dataset.a, id = e.target.closest('tr')?.dataset.id; if (!a || !id) return;
+  const u = adminUsers.find(x => x.id === id);
+  if (a === 'role') {
+    const role = u.role === 'admin' ? 'user' : 'admin';
+    if (!confirm('Change ' + u.name + ' to ' + role + '?')) return;
+    await api('/admin/users/' + id, 'PUT', { role });
+  }
+  if (a === 'del') {
+    if (!confirm('Delete ' + u.name + ' and all their data? This cannot be undone.')) return;
+    await api('/admin/users/' + id, 'DELETE');
+  }
+  await loadAdmin(); toast('Done');
+}));
 
 /* ===== Start: token ho to seedha andar ===== */
 (async () => {

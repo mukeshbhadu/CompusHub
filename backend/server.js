@@ -11,7 +11,8 @@ const mongoose = require('mongoose');
 const path = require('path');
 const { z } = require('zod');
 
-const { MONGO_URI, JWT_SECRET, PORT = 3000, CLIENT_ORIGIN = '*' } = process.env;
+const { MONGO_URI, JWT_SECRET, PORT = 3000, CLIENT_ORIGIN = '*', ADMIN_EMAIL = '' } = process.env;
+const ADMIN = ADMIN_EMAIL.trim().toLowerCase();
 if (!MONGO_URI || !JWT_SECRET) {
   console.error('Missing MONGO_URI or JWT_SECRET. Create a .env file (see .env.example).');
   process.exit(1);
@@ -43,7 +44,8 @@ const User = mk('User', {
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true },
   course: { type: String, default: '' },
-  year: { type: String, default: '1st' }
+  year: { type: String, default: '1st' },
+   role: { type: String, enum: ['user', 'admin'], default: 'user' }
 });
 const Task = mk('Task', { user: owner, text: String, due: { type: String, default: '' }, done: { type: Boolean, default: false } });
 const Note = mk('Note', { user: owner, title: String, body: { type: String, default: '' } });
@@ -90,7 +92,8 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.post('/api/register', authLimiter, validate(schemas.register), wrap(async (req, res) => {
   const { name, email, password } = req.body;
   try {
-    const u = await User.create({ name, email, password: await bcrypt.hash(password, 10) });
+    const role = ADMIN && email.toLowerCase() === ADMIN ? 'admin' : 'user';
+    const u = await User.create({ name, email, role, password: await bcrypt.hash(password, 10) });
     res.status(201).json({ token: sign(u), user: u });
   } catch (e) {
     if (e.code === 11000) return res.status(409).json({ error: 'This email is already registered' });
@@ -147,6 +150,47 @@ crud('timetable', Klass, schemas.klass);
 /* ---------- Frontend serve ---------- */
 app.use(express.static(path.join(__dirname, '..', 'frontend')));
 
+/* ---------- ADMIN PANEL routes ---------- */
+// Role hamesha database se check hota hai, isliye admin hatate hi access band ho jata hai
+const adminOnly = wrap(async (req, res, next) => {
+  const u = await User.findById(req.user.id).select('role');
+  if (!u || u.role !== 'admin') return res.status(403).json({ error: 'Admins only' });
+  next();
+});
+const admin = express.Router();
+admin.use(auth, adminOnly);
+
+admin.get('/stats', wrap(async (req, res) => {
+  const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [users, admins, newUsers, tasks, doneTasks, notes, subjects, classes] = await Promise.all([
+    User.countDocuments(), User.countDocuments({ role: 'admin' }), User.countDocuments({ createdAt: { $gte: week } }),
+    Task.countDocuments(), Task.countDocuments({ done: true }), Note.countDocuments(), Subject.countDocuments(), Klass.countDocuments()
+  ]);
+  res.json({ users, admins, newUsers, tasks, doneTasks, notes, subjects, classes });
+}));
+
+admin.get('/users', wrap(async (req, res) => {
+  const count = M => M.aggregate([{ $group: { _id: '$user', n: { $sum: 1 } } }])
+    .then(rows => Object.fromEntries(rows.map(r => [String(r._id), r.n])));
+  const [users, tasks, notes] = await Promise.all([User.find().sort({ createdAt: -1 }), count(Task), count(Note)]);
+  res.json(users.map(u => ({ ...u.toJSON(), tasks: tasks[u.id] || 0, notes: notes[u.id] || 0 })));
+}));
+
+admin.put('/users/:id', validId, validate(z.object({ role: z.enum(['user', 'admin']) })), wrap(async (req, res) => {
+  if (req.params.id === req.user.id) return res.status(400).json({ error: 'You cannot change your own role' });
+  const u = await User.findByIdAndUpdate(req.params.id, { role: req.body.role }, { new: true });
+  u ? res.json(u) : res.status(404).json({ error: 'User not found' });
+}));
+
+admin.delete('/users/:id', validId, wrap(async (req, res) => {
+  if (req.params.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account here' });
+  const out = await User.deleteOne({ _id: req.params.id });
+  if (!out.deletedCount) return res.status(404).json({ error: 'User not found' });
+  await Promise.all([Task, Note, Subject, Klass].map(M => M.deleteMany({ user: req.params.id })));
+  res.json({ ok: true });
+}));
+app.use('/api/admin', admin);
+
 /* ---------- Errors ---------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((err, req, res, next) => {
@@ -155,9 +199,11 @@ app.use((err, req, res, next) => {
 });
 
 /* ---------- Start ---------- */
-mongoose.connect(MONGO_URI)
-  .then(() => {
+      mongoose.connect(MONGO_URI)
+  .then(async () => {
     console.log('MongoDB connected');
+    // ADMIN_EMAIL wale user ko admin bana do (pehla admin yahin se banta hai)
+    if (ADMIN) await User.updateOne({ email: ADMIN }, { role: 'admin' });
     app.listen(PORT, () => console.log('CampusHub API running on http://localhost:' + PORT));
   })
   .catch(err => { console.error('MongoDB connection failed:', err.message); process.exit(1); });
